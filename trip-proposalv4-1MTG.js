@@ -171,10 +171,17 @@ function applyTransforms(doc,pType,selectedKeys,priceOverrides,hasCarOption,trip
 
   // 12. Additional information before disclaimer
   var disclaimer=doc.getElementById(pType+'-agency-disclaimer-message');
+  var aiRow=doc.createElement('tr');
+  aiRow.innerHTML='<td>'+(tripType==='domestic'?ADDITIONAL_INFO_DOMESTIC:ADDITIONAL_INFO)+'</td>';
   if(disclaimer){
-    var aiRow=doc.createElement('tr');
-    aiRow.innerHTML='<td>'+(tripType==='domestic'?ADDITIONAL_INFO_DOMESTIC:ADDITIONAL_INFO)+'</td>';
     disclaimer.parentNode.insertBefore(aiRow,disclaimer);
+  }else if(bodyEl&&bodyEl.parentNode){
+    // No agency disclaimer in this Sabre profile: place the box after the itinerary instead
+    bodyEl.parentNode.insertBefore(aiRow,bodyEl.nextSibling);
+  }else{
+    var aiDiv=doc.createElement('div');
+    aiDiv.innerHTML=(tripType==='domestic'?ADDITIONAL_INFO_DOMESTIC:ADDITIONAL_INFO);
+    doc.body.appendChild(aiDiv);
   }
 
   // 13. Transform fare rules
