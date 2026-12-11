@@ -11,6 +11,12 @@ var CAR_WARNING='<table width="100%" style="margin:16px 0;border-collapse:collap
 // ── Helpers ───────────────────────────────────────────────────────────────────
 // Sabre runs our script inside a child iframe - all UI elements live in parent
 var _pd=(window.parent&&window.parent.document)||document;
+// Already loaded (favourite clicked again)? Don't start a second copy - just open the panel.
+if(_pd.__mtgTidyLoaded){
+  if(_pd.querySelector('.trip-proposal-share-modal')&&typeof _pd.__mtgTidyShow==='function')_pd.__mtgTidyShow();
+  return;
+}
+_pd.__mtgTidyLoaded=true;
 function getIframe(){return _pd.querySelector('.share-container iframe');}
 function getSrcdoc(){var i=getIframe();return i?i.getAttribute('srcdoc'):null;}
 function parseSrcdoc(html){return new DOMParser().parseFromString(html,'text/html');}
@@ -28,10 +34,13 @@ function findOptions(doc,pType){
     var displayType=type==='air'?'Flight':type==='hotel'?'Hotel':'Car';
     var titleEl=doc.getElementById(pType+'-'+num+'-'+type+'-segment-title');
     var label=(titleEl?titleEl.textContent.trim():'')||(displayType+' Option '+num);
+    // Flights are numbered, not "options" (1MTG). Default names get renumbered in date order on Apply.
+    var isDefaultLabel=false;
+    if(type==='air'&&/^Flight Option \d+$/i.test(label)){label=label.replace(/^Flight Option (\d+)$/i,'Flight $1');isDefaultLabel=true;}
     var priceEl=doc.getElementById(pType+'-'+num+'-'+type+'-total-price');
     var price='';
     if(priceEl){var pm=priceEl.textContent.replace(/\s+/g,' ').trim().match(/([\d,]+\.\d{2})/);if(pm)price=pm[1];}
-    opts.push({key:key,num:num,type:type,label:label,icon:icon,price:price});
+    opts.push({key:key,num:num,type:type,label:label,icon:icon,price:price,isDefaultLabel:isDefaultLabel});
   });
   return opts;
 }
@@ -394,8 +403,7 @@ function injectStyles(){
     +'#ctTidyPanel .ct-ab{flex:1;padding:6px;border:none;border-radius:5px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:Aptos,Arial,sans-serif;}'
     +'#ctTidyPanel .ct-cb{background:#005561;color:#fff;}'
     +'#ctTidyPanel .ct-cb:hover{background:#003f48;}'
-    +'#ctTidyPanel .ct-pb{background:#f5f5f5;color:#333;border:1px solid #ddd;}'
-    +'#ctTidyPanel .ct-pb:hover{background:#e8e8e8;}';
+    ;
   _pd.head.appendChild(ts);
 }
 
@@ -465,10 +473,10 @@ function showPanel(){
       +'<div id="ctTidyTripType">'
         +'<label class="ct-tt-opt"><input type="radio" name="ctTripType" value="international" checked> 🌏 International</label>'
         +'<label class="ct-tt-opt"><input type="radio" name="ctTripType" value="domestic"> 🏠 Domestic</label>'
+        +'<label class="ct-tt-opt" style="margin-left:auto" title="Show flights in the order they depart"><input type="checkbox" id="ctSortChrono" checked> 🕒 Sort flights by date</label>'
       +'</div>'
       +'<div id="ctTidyFooter">'
         +'<button class="ct-ab ct-cb" id="ctDoCopy">📋 Apply</button>'
-        +'<button class="ct-ab ct-pb" id="ctDoPDF">🖨 PDF</button>'
       +'</div>'
     +'</div>';
 
@@ -479,7 +487,6 @@ function showPanel(){
   _pd.getElementById('ctTogglePanel').addEventListener('click',toggleCollapse);
   _pd.getElementById('ctClosePanel').addEventListener('click',function(){panel.remove();});
   _pd.getElementById('ctDoCopy').addEventListener('click',function(){runTidy('copy');});
-  _pd.getElementById('ctDoPDF').addEventListener('click',function(){runTidy('pdf');});
   panel.querySelectorAll('input[name="ctTripType"]').forEach(function(r){
     r.addEventListener('change',function(){_tripType=this.value;});
   });
@@ -617,6 +624,170 @@ function toggleCollapse(){
   if(btn)btn.textContent=_collapsed?'▲':'▼';
 }
 
+// ── Chronological flight order (1MTG) ────────────────────────────────────────
+var MONTHS={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+var MON_RE='(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\.?';
+
+// Turn text like "Sep 12, 14:10" or "12 Sep 14:10" into a timestamp. Sabre leaves out the year,
+// so a date more than a couple of days in the past is treated as next year.
+function parseWhen(text){
+  if(!text)return null;
+  text=text.replace(/ /g,' ');
+  var mon,day,rest;
+  var m=text.match(new RegExp('\\b'+MON_RE+'\\s*(\\d{1,2})\\b','i'));
+  if(m){mon=MONTHS[m[1].slice(0,3).toLowerCase()];day=+m[2];rest=text.slice(m.index+m[0].length);}
+  else{
+    m=text.match(new RegExp('\\b(\\d{1,2})\\s*'+MON_RE,'i'));
+    if(!m)return null;
+    day=+m[1];mon=MONTHS[m[2].slice(0,3).toLowerCase()];rest=text.slice(m.index+m[0].length);
+  }
+  var t=rest.match(/(\d{1,2}):(\d{2})/);
+  var now=new Date();
+  var cutoff=new Date(now.getFullYear(),now.getMonth(),now.getDate()-2).getTime();
+  var d=new Date(now.getFullYear(),mon,day,t?+t[1]:0,t?+t[2]:0);
+  if(d.getTime()<cutoff)d.setFullYear(d.getFullYear()+1);
+  return d.getTime();
+}
+
+// The row of an option table that holds a given element (one row per flight segment)
+function topRow(el,optTable){
+  var n=el;
+  while(n&&n!==optTable){
+    if(n.tagName==='TR'){
+      var p=n.parentNode;
+      if(p&&p.tagName!=='TABLE')p=p.parentNode;
+      if(p===optTable)return n;
+    }
+    n=n.parentNode;
+  }
+  return null;
+}
+
+// Each flight segment in an option, with its departure time. Returns null if the layout
+// isn't one we recognise, so the tool leaves Sabre's order alone rather than guess.
+function getSegments(optTable,pType){
+  var bySeg={},order=[];
+  var header=optTable.querySelector('[id$="-air-header"]');
+  var nodes=optTable.querySelectorAll('[id*="-air-segment-"]');
+  for(var i=0;i<nodes.length;i++){
+    var sm=(nodes[i].id||'').match(/-air-segment-(\d+)-/);
+    if(!sm||bySeg[sm[1]])continue;
+    var row=topRow(nodes[i],optTable);
+    if(!row||(header&&row.contains(header)))return null;
+    bySeg[sm[1]]=row;order.push(sm[1]);
+  }
+  var rows=[],segs=[];
+  for(var j=0;j<order.length;j++){
+    var r=bySeg[order[j]];
+    if(rows.indexOf(r)!==-1)return null; // two segments share a row: unknown layout
+    rows.push(r);
+    var dep=r.querySelector('[id$="-departure-data"]');
+    segs.push({row:r,when:parseWhen(dep?dep.textContent:r.textContent)});
+  }
+  return segs;
+}
+
+function airOptionTables(doc){
+  var out=[];
+  doc.querySelectorAll('table[id]').forEach(function(t){
+    var m=(t.id||'').match(/^proposal-(?:enhanced|compact)-(\d+)-air-option$/);
+    if(m)out.push({key:m[1]+'-air',table:t});
+  });
+  return out;
+}
+
+function isShown(t){return t.style.display!=='none';}
+
+function hideOptionTable(t){
+  t.style.display='none';
+  var next=t.nextSibling;
+  while(next&&next.nodeType===3)next=next.nextSibling;
+  if(next&&next.getAttribute&&next.getAttribute('role')==='none')next.style.display='none';
+}
+
+// Package: move every packaged flight under the package heading, in date order.
+// Then: put the flight blocks themselves in date order (by each block's first flight).
+// Returns {names:{key:'Flight 1',...}, leadKey:...} for renaming the headings.
+function arrangeFlights(doc,pType,packageData,doSort){
+  var all=airOptionTables(doc);
+  var byKey={};all.forEach(function(o){byKey[o.key]=o.table;});
+  var leadKey=null;
+
+  if(packageData&&packageData.keys.length){
+    var keys=packageData.keys.filter(function(k){return byKey[k]&&isShown(byKey[k]);});
+    if(keys.length){
+      leadKey=keys[0];
+      var lead=byKey[leadKey];
+      var segLists=keys.map(function(k){return getSegments(byKey[k],pType);});
+      var ok=segLists.every(function(s){return s&&s.length;});
+      if(ok&&keys.length>1){
+        var merged=[];
+        segLists.forEach(function(s,i){s.forEach(function(seg,j){merged.push({row:seg.row,when:seg.when,i:i,j:j});});});
+        if(doSort){
+          merged.sort(function(a,b){
+            var aw=a.when==null?Infinity:a.when,bw=b.when==null?Infinity:b.when;
+            if(aw!==bw)return aw-bw;
+            return a.i!==b.i?a.i-b.i:a.j-b.j;
+          });
+        }
+        var firstRow=segLists[0][0].row;
+        var anchor=doc.createComment('flights');
+        firstRow.parentNode.insertBefore(anchor,firstRow);
+        merged.forEach(function(seg){anchor.parentNode.insertBefore(seg.row,anchor);});
+        anchor.parentNode.removeChild(anchor);
+        // Other packaged tickets are now empty (apart from their hidden heading): hide them
+        keys.slice(1).forEach(function(k){
+          var t=byKey[k];
+          var hdr=t.querySelector('[id$="-air-header"]');
+          var leftover=t.textContent.replace(/\s+/g,'');
+          var hdrText=hdr?hdr.textContent.replace(/\s+/g,''):'';
+          if(leftover.length<=hdrText.length)hideOptionTable(t);
+        });
+        // Date range under the package heading covers the whole trip
+        var tokens=[];
+        keys.forEach(function(k){
+          var dr=doc.getElementById(pType+'-'+k.split('-')[0]+'-air-date-range');
+          if(!dr)return;
+          dr.textContent.split(/\s+-\s+/).forEach(function(tok){
+            tok=tok.replace(/\s+/g,' ').trim();
+            var w=parseWhen(tok);if(tok&&w!=null)tokens.push({t:tok,w:w});
+          });
+        });
+        var leadDr=doc.getElementById(pType+'-'+leadKey.split('-')[0]+'-air-date-range');
+        if(leadDr&&tokens.length){
+          tokens.sort(function(a,b){return a.w-b.w;});
+          var txt=tokens[0].t+(tokens.length>1&&tokens[tokens.length-1].w!==tokens[0].w?' - '+tokens[tokens.length-1].t:'');
+          var span=leadDr.querySelector('span');
+          (span||leadDr).textContent=txt;
+        }
+      }
+    }
+  }
+
+  // Order the visible flight blocks by their first departure
+  var visible=all.filter(function(o){return isShown(o.table);});
+  if(doSort&&visible.length>1){
+    var info=visible.map(function(o,i){
+      var segs=getSegments(o.table,pType);
+      var first=Infinity;
+      (segs||[]).forEach(function(s){if(s.when!=null&&s.when<first)first=s.when;});
+      return {o:o,first:first,i:i};
+    });
+    var sorted=info.slice().sort(function(a,b){return a.first!==b.first?a.first-b.first:a.i-b.i;});
+    var slots=visible.map(function(o){
+      var c=doc.createComment('slot');o.table.parentNode.insertBefore(c,o.table);return c;
+    });
+    sorted.forEach(function(s,i){slots[i].parentNode.insertBefore(s.o.table,slots[i]);});
+    slots.forEach(function(c){c.parentNode.removeChild(c);});
+    visible=sorted.map(function(s){return s.o;});
+  }
+
+  // Number the flight headings in the order they now appear
+  var names={},n=0;
+  visible.forEach(function(o){if(o.key===leadKey)return;n++;names[o.key]='Flight '+n;});
+  return {names:names,leadKey:leadKey};
+}
+
 // ── Core ──────────────────────────────────────────────────────────────────────
 function runTidy(mode){
   var srcdoc=getSrcdoc();
@@ -687,7 +858,18 @@ function runTidy(mode){
   var hasCarOption=!!doc.querySelector('[id*="-car-option"]');
   applyTransforms(doc,pType,selectedKeys,priceOverrides,hasCarOption,_tripType);
 
-  // Apply label overrides
+  // Put flights in date order (and merge package flights under one heading)
+  var sortBox=_pd.getElementById('ctSortChrono');
+  var arranged=arrangeFlights(doc,pType,packageData,sortBox?sortBox.checked:true);
+
+  // Apply label overrides. Flights still carrying their default name are renamed
+  // "Flight 1", "Flight 2"... in the order they now appear; typed-in names are kept.
+  var optByKey={};_opts.forEach(function(o){optByKey[o.key]=o;});
+  _opts.forEach(function(o){
+    if(o.type!=='air'||!arranged.names[o.key])return;
+    var typed=labelOverrides[o.key];
+    if(!typed||(o.isDefaultLabel&&typed===o.label))labelOverrides[o.key]=arranged.names[o.key];
+  });
   Object.keys(labelOverrides).forEach(function(key){
     var parts=key.split('-'),num=parts[0],type=parts[1];
     var titleEl=doc.getElementById(pType+'-'+num+'-'+type+'-segment-title');
@@ -723,7 +905,7 @@ function runTidy(mode){
     var titleEl=doc.getElementById(pType+'-'+num+'-'+type+'-segment-title');
     if(titleEl&&titleEl.querySelector('strong')){
       var chip=doc.createElement('span');
-      chip.style.cssText='display:inline-block;background:#fbeae9;color:#a83b36;border:1px solid #efb3b0;border-radius:3px;padding:1px 7px;font-size:10px;font-weight:700;margin-left:8px;vertical-align:middle;white-space:nowrap;';
+      chip.style.cssText='display:inline-block;background:#005561;color:#fff;border:1px solid #005561;border-radius:3px;padding:1px 7px;font-size:10px;font-weight:700;margin-left:8px;vertical-align:middle;white-space:nowrap;';
       chip.textContent='Alternative';
       titleEl.querySelector('strong').appendChild(chip);
     }
@@ -766,15 +948,6 @@ function runTidy(mode){
     });
   }
 
-  if(mode==='pdf'){
-    var fullOut='<!DOCTYPE html>'+doc.documentElement.outerHTML;
-    var win=window.open('','_blank','width=900,height=900,scrollbars=yes');
-    if(!win){alert('Please allow popups for this site.');return;}
-    win.document.open();win.document.write(fullOut);win.document.close();
-    setTimeout(function(){win.print();},800);
-    return;
-  }
-
   var iframe=getIframe();
   if(!iframe){alert('Could not find proposal iframe.');return;}
   var btn=_pd.getElementById('ctDoCopy');
@@ -794,7 +967,14 @@ function runTidy(mode){
 }
 
 // ── Observer ──────────────────────────────────────────────────────────────────
-var _obs=new MutationObserver(function(){injectTidyButton();});
+// Sabre changes the page constantly; check for the Share window at most ~3 times a second
+var _injectQueued=false;
+var _obs=new MutationObserver(function(){
+  if(_injectQueued)return;
+  _injectQueued=true;
+  setTimeout(function(){_injectQueued=false;injectTidyButton();},300);
+});
+_pd.__mtgTidyShow=showPanel;
 if(_pd.body)_obs.observe(_pd.body,{childList:true,subtree:true});
 setTimeout(injectTidyButton,500);
 
