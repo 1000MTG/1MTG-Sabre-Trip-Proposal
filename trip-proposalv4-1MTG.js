@@ -1,12 +1,12 @@
 (function(){
 
-var ADDITIONAL_INFO='<table width="100%" style="margin-top:24px;border-collapse:collapse;font-family:Arial,sans-serif"><tr><td style="background:#faf6ef;border:1px solid #e8dcc6;border-left:3px solid #005561;padding:14px 16px;border-radius:4px"><strong style="color:#005561;font-size:11px;display:block;margin-bottom:8px">ADDITIONAL INFORMATION</strong><p style="margin:0 0 6px;font-size:11px;color:#333;line-height:1.5">All passport and visa requirements are the responsibility of the traveller.</p><p style="margin:0 0 6px;font-size:11px;color:#333;line-height:1.5">If you need more information about visas, passports, health and security for each country, please visit: <a href="https://www.smartraveller.gov.au/" style="color:#005561">Smartraveller</a></p><p style="margin:0 0 6px;font-size:11px;color:#333;line-height:1.5">All prices indicated are subject to change and availability. In the event of a refund request, some taxes may not be refunded.</p><p style="margin:0;font-size:11px;color:#333;line-height:1.5">For more information on these topics, please contact your dedicated team.</p></td></tr></table>';
+var ADDITIONAL_INFO='<table width="100%" style="margin-top:24px;border-collapse:collapse;font-family:Arial,sans-serif"><tr><td style="background:#faf6ef;border:1px solid #e8dcc6;border-left:3px solid #005561;padding:14px 16px;border-radius:4px"><strong style="color:#005561;font-size:11px;display:block;margin-bottom:8px">ADDITIONAL INFORMATION</strong><p style="margin:0 0 6px;font-size:11px;color:#333;line-height:1.5">All passport and visa requirements are the responsibility of the traveller.</p><p style="margin:0 0 6px;font-size:11px;color:#333;line-height:1.5">For visa, passport and entry requirements, please visit Sherpa: <a href="https://apply.joinsherpa.com/travel-restrictions" style="color:#005561">Visa and Travel Requirements for every destination</a></p><p style="margin:0 0 6px;font-size:11px;color:#333;line-height:1.5">If you need a visa, Visas Direct can arrange it for you: <a href="https://visasdirect.com.au/" style="color:#005561">Visas Direct</a></p><p style="margin:0 0 6px;font-size:11px;color:#333;line-height:1.5">For local safety advice, please visit: <a href="https://www.smartraveller.gov.au/" style="color:#005561">Smartraveller</a></p><p style="margin:0 0 6px;font-size:11px;color:#333;line-height:1.5">All prices indicated are subject to change and availability. In the event of a refund request, some taxes may not be refunded.</p><p style="margin:0;font-size:11px;color:#333;line-height:1.5">For more information on these topics, please contact your dedicated team.</p></td></tr></table>';
 
 var ADDITIONAL_INFO_DOMESTIC='<table width="100%" style="margin-top:24px;border-collapse:collapse;font-family:Arial,sans-serif"><tr><td style="background:#faf6ef;border:1px solid #e8dcc6;border-left:3px solid #005561;padding:14px 16px;border-radius:4px"><strong style="color:#005561;font-size:11px;display:block;margin-bottom:8px">ADDITIONAL INFORMATION</strong><p style="margin:0 0 4px;font-size:10px;color:#333;line-height:1.35">All prices indicated are subject to change and availability.</p><p style="margin:0 0 4px;font-size:10px;color:#333;line-height:1.35">All standard domestic airfares are non refundable, unless a refundable fare is specified / requested (i.e. Flex.)</p><p style="margin:0 0 4px;font-size:10px;color:#333;line-height:1.35">Airline change fees for domestic flights range from $50-110 per person, per flight, and are in addition to fare/tax difference.</p><p style="margin:0 0 4px;font-size:10px;color:#333;line-height:1.35">Jetstar flights and Virgin Lite fares cannot be cancelled or held in credit.</p><p style="margin:0;font-size:10px;color:#333;line-height:1.35">For more information on these topics, please contact your dedicated team.</p></td></tr></table>';
 
 var IMPORTANT_NOTICE='<table width="100%" style="margin:8px 0 20px 0;border-collapse:collapse"><tr><td style="padding:7px 12px;border:1px solid #e0e0e0;border-radius:3px;background:#fafafa"><span style="font-size:9px;color:#999;line-height:1.8;font-family:Arial,sans-serif">· All prices are subject to change until tickets are issued, even if tentatively holding.<br>· Airlines reserve the right to change surcharges, fare levels and taxes without notice.<br>· Service fees are not included in your quote and will be charged at time of invoicing per schedule of fees.</span></td></tr></table>';
 
-var CAR_WARNING='<table width="100%" style="margin:16px 0;border-collapse:collapse"><tr><td><div style="background:#fff;border:2px solid #DB504A;border-radius:6px;padding:12px 14px"><strong style="color:#DB504A;font-size:11px;display:block;margin-bottom:6px">⚠️ CAR RENTAL IMPORTANT INFORMATION</strong><ul style="font-size:10px;color:#333;margin:0;padding-left:18px;line-height:1.4"><li style="margin-bottom:4px">You will need a PHYSICAL credit card (not debit) in the main driver\'s name upon pick up.</li><li style="margin-bottom:4px">Tolls cannot be charged back to your travel agent for rentals with Avis or Budget.</li><li style="margin-bottom:4px">Bookings with personal memberships attached i.e. Hertz Gold/Avis Wizard will override any chargeback of the rental to your travel agent and charge your card.</li><li>For international rentals: International drivers license may be required.</li></ul></div></td></tr></table>';
+var CAR_WARNING='<table width="100%" style="margin:16px 0;border-collapse:collapse"><tr><td><div style="background:#fff;border:2px solid #DB504A;border-radius:6px;padding:12px 14px"><strong style="color:#DB504A;font-size:11px;display:block;margin-bottom:6px">⚠️ CAR RENTAL IMPORTANT INFORMATION</strong><ul style="font-size:10px;color:#333;margin:0;padding-left:18px;line-height:1.4"><li style="margin-bottom:4px">You will need a PHYSICAL credit card (not debit) in the main driver\'s name upon pick up.</li><li style="margin-bottom:4px">Bookings with personal memberships attached i.e. Hertz Gold/Avis Wizard will override any chargeback of the rental to your travel agent and charge your card.</li><li>For international rentals: International drivers license may be required.</li></ul></div></td></tr></table>';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 // Sabre runs our script inside a child iframe - all UI elements live in parent
@@ -427,6 +427,14 @@ function injectTidyButton(){
 }
 
 var _opts=[];
+var _origSrcdoc=null; // Sabre's untouched proposal
+var _lastOut=null;    // what TIDY last put in the preview
+function getOriginalSrcdoc(){
+  var cur=getSrcdoc();
+  if(!cur)return _origSrcdoc;
+  if(!_origSrcdoc||cur!==_lastOut)_origSrcdoc=cur; // Sabre has produced a fresh proposal
+  return _origSrcdoc;
+}
 var _collapsed=false;
 var _mode='normal'; // 'normal' or 'package'
 var _tripType='international';
@@ -434,7 +442,7 @@ var _tripType='international';
 function showPanel(){
   injectStyles();
   if(_pd.getElementById('ctTidyPanel')){toggleCollapse();return;}
-  var srcdoc=getSrcdoc();
+  var srcdoc=getOriginalSrcdoc();
   if(!srcdoc){alert('Could not find proposal. Click Share first.');return;}
   var doc=parseSrcdoc(srcdoc);
   var pType=getProposalType(doc);
@@ -831,7 +839,7 @@ function arrangeFlights(doc,pType,packageData,doSort){
 
 // ── Core ──────────────────────────────────────────────────────────────────────
 function runTidy(mode){
-  var srcdoc=getSrcdoc();
+  var srcdoc=getOriginalSrcdoc();
   if(!srcdoc){alert('Could not find proposal.');return;}
   var panel=_pd.getElementById('ctTidyPanel');
 
@@ -1006,7 +1014,8 @@ function runTidy(mode){
     }
   },{once:true});
 
-  iframe.setAttribute('srcdoc','<!DOCTYPE html>'+doc.documentElement.outerHTML);
+  _lastOut='<!DOCTYPE html>'+doc.documentElement.outerHTML;
+  iframe.setAttribute('srcdoc',_lastOut);
 }
 
 // ── Observer ──────────────────────────────────────────────────────────────────
