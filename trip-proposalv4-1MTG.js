@@ -384,7 +384,6 @@ function injectStyles(){
     +'#ctMerchAll{display:flex;align-items:center;gap:6px;padding:5px 10px;border-top:1px solid #c3d9dc;background:#faf6ef;}'
     +'#ctMerchAll label{font-size:9px;color:#999;flex:1;}'
     +'#ctMerchAll input{border:1px solid #e0d2b8;border-radius:4px;padding:2px 5px;font-size:10px;width:50px;text-align:right;font-family:Arial,sans-serif;}'
-    +'#ctMerchAll button{background:#005561;color:#fff;border:none;border-radius:4px;padding:2px 8px;font-size:9px;font-weight:700;cursor:pointer;font-family:inherit;}'
     // Package mode
     +'#ctPkgArea{padding:6px 10px;}'
     +'#ctPkgArea .ct-pkg-row{display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px solid #e3eeef;}'
@@ -403,6 +402,9 @@ function injectStyles(){
     +'#ctTidyPanel .ct-ab{flex:1;padding:6px;border:none;border-radius:5px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:Aptos,Arial,sans-serif;}'
     +'#ctTidyPanel .ct-cb{background:#005561;color:#fff;}'
     +'#ctTidyPanel .ct-cb:hover{background:#003f48;}'
+    +'#ctTidyPanel .ct-cp{background:#DB504A;color:#fff;}'
+    +'#ctTidyPanel .ct-cp:hover{background:#b83f39;}'
+    +'#ctTidyPanel .ct-cp:disabled{background:#e8dcc6;color:#999;cursor:default;}'
     ;
   _pd.head.appendChild(ts);
 }
@@ -462,9 +464,8 @@ function showPanel(){
       +'<div id="ctNormalMode">'
         +'<div id="ctTidyOpts">'+buildNormalRows()+'</div>'
         +'<div id="ctMerchAll">'
-          +'<label>Apply merch to all flights: +$</label>'
+          +'<label>All flights merch +$:</label>'
           +'<input type="text" id="ctMerchAllInput" placeholder="0.00">'
-          +'<button id="ctMerchAllBtn">Apply</button>'
         +'</div>'
       +'</div>'
       +'<div id="ctPkgMode" style="display:none">'
@@ -473,10 +474,10 @@ function showPanel(){
       +'<div id="ctTidyTripType">'
         +'<label class="ct-tt-opt"><input type="radio" name="ctTripType" value="international" checked> 🌏 International</label>'
         +'<label class="ct-tt-opt"><input type="radio" name="ctTripType" value="domestic"> 🏠 Domestic</label>'
-        +'<label class="ct-tt-opt" style="margin-left:auto" title="Show flights in the order they depart"><input type="checkbox" id="ctSortChrono" checked> 🕒 Sort flights by date</label>'
       +'</div>'
       +'<div id="ctTidyFooter">'
-        +'<button class="ct-ab ct-cb" id="ctDoCopy">📋 Apply</button>'
+        +'<button class="ct-ab ct-cb" id="ctDoCopy">✔ Apply</button>'
+        +'<button class="ct-ab ct-cp" id="ctDoClip" disabled title="Copies the preview exactly as shown, flight order included">📋 Copy</button>'
       +'</div>'
     +'</div>';
 
@@ -487,6 +488,7 @@ function showPanel(){
   _pd.getElementById('ctTogglePanel').addEventListener('click',toggleCollapse);
   _pd.getElementById('ctClosePanel').addEventListener('click',function(){panel.remove();});
   _pd.getElementById('ctDoCopy').addEventListener('click',function(){runTidy('copy');});
+  _pd.getElementById('ctDoClip').addEventListener('click',copyPreview);
   panel.querySelectorAll('input[name="ctTripType"]').forEach(function(r){
     r.addEventListener('change',function(){_tripType=this.value;});
   });
@@ -547,8 +549,8 @@ function showPanel(){
     });
   });
 
-  // Apply merch to all flights
-  _pd.getElementById('ctMerchAllBtn').addEventListener('click',function(){
+  // Mark-up for all flights: updates every flight's +$ and price as you type
+  _pd.getElementById('ctMerchAllInput').addEventListener('input',function(){
     var val=parseFloat(_pd.getElementById('ctMerchAllInput').value)||0;
     panel.querySelectorAll('.ct-mi').forEach(function(mi){
       if(mi.dataset.mf&&mi.dataset.mf.indexOf('air')!==-1){
@@ -611,9 +613,48 @@ function buildPkgRows(){
       +'<span style="font-size:9px;color:#666;font-weight:700">Package total:</span>'
       +'<span id="ctPkgTotal" style="font-size:11px;font-weight:800;color:#005561">—</span>'
     +'</div>'
+    +'<label style="display:flex;align-items:center;gap:4px;font-size:9.5px;color:#666;padding:4px 0 2px;cursor:pointer" title="Show the package flights in the order they depart"><input type="checkbox" id="ctSortChrono" checked style="accent-color:#005561;width:11px;height:11px;margin:0"> 🕒 Sort package flights by date</label>'
     +'<div class="ct-pkg-note">checked = in package &middot; unchecked = standalone &middot; hide = omitted</div>'
     +'</div>';
   return rows;
+}
+
+// Copy the preview exactly as shown. Sabre's own Copy button rebuilds the proposal and
+// puts package flights back under their original tickets, so this copies what you see.
+function copyPreview(){
+  var btn=_pd.getElementById('ctDoClip');
+  function done(ok){
+    if(!btn)return;
+    btn.textContent=ok?'✓ Copied - paste into your email':'Copy failed - use Sabre\'s Copy';
+    setTimeout(function(){btn.textContent='📋 Copy';},5000);
+  }
+  var iframe=getIframe();
+  var idoc=null;
+  try{idoc=iframe&&(iframe.contentDocument||iframe.contentWindow.document);}catch(e){}
+  if(!idoc||!idoc.body){done(false);return;}
+  // 1. Select everything in the preview and copy it (keeps the look of the preview)
+  var ok=false;
+  try{
+    var win=iframe.contentWindow,sel=win.getSelection(),range=idoc.createRange();
+    range.selectNodeContents(idoc.body);
+    sel.removeAllRanges();sel.addRange(range);
+    ok=idoc.execCommand('copy');
+    sel.removeAllRanges();
+  }catch(e){ok=false;}
+  if(ok){done(true);return;}
+  // 2. Fallback: put the preview's HTML on the clipboard directly
+  try{
+    var html='<!DOCTYPE html>'+idoc.documentElement.outerHTML;
+    var text=idoc.body.innerText||idoc.body.textContent||'';
+    var CI=window.ClipboardItem||(window.parent&&window.parent.ClipboardItem);
+    var nav=(window.parent&&window.parent.navigator)||navigator;
+    if(CI&&nav.clipboard&&nav.clipboard.write){
+      nav.clipboard.write([new CI({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([text],{type:'text/plain'})})])
+        .then(function(){done(true);},function(){done(false);});
+      return;
+    }
+  }catch(e){}
+  done(false);
 }
 
 function toggleCollapse(){
@@ -860,7 +901,8 @@ function runTidy(mode){
 
   // Put flights in date order (and merge package flights under one heading)
   var sortBox=_pd.getElementById('ctSortChrono');
-  var arranged=arrangeFlights(doc,pType,packageData,sortBox?sortBox.checked:true);
+  // Sorting only applies to Package mode: in Normal mode each ticket keeps Sabre's order
+  var arranged=arrangeFlights(doc,pType,packageData,_mode==='package'&&(sortBox?sortBox.checked:true));
 
   // Apply label overrides. Flights still carrying their default name are renamed
   // "Flight 1", "Flight 2"... in the order they now appear; typed-in names are kept.
@@ -956,10 +998,11 @@ function runTidy(mode){
   iframe.addEventListener('load',function onLoad(){
     iframe.removeEventListener('load',onLoad);
     if(btn){
-      btn.textContent='✓ Applied! Click Copy >';
+      btn.textContent='✓ Applied!';
+      var clipBtn=_pd.getElementById('ctDoClip');if(clipBtn)clipBtn.disabled=false;
       btn.style.background='#28a745';
       btn.disabled=false;
-      setTimeout(function(){btn.textContent='📋 Apply';btn.style.background='';},6000);
+      setTimeout(function(){btn.textContent='✔ Apply';btn.style.background='';},6000);
     }
   },{once:true});
 
