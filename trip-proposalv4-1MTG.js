@@ -429,11 +429,36 @@ function injectTidyButton(){
 var _opts=[];
 var _origSrcdoc=null; // Sabre's untouched proposal
 var _lastOut=null;    // what TIDY last put in the preview
+var _modalRef=null;  // the Share window the saved copy belongs to
+function proposalIdOf(html){
+  var m=(html||'').match(/-proposal-id"[^>]*>\s*([A-Z0-9]+)\s*</);
+  return m?m[1]:'';
+}
+function resetProposalMemory(){_origSrcdoc=null;_lastOut=null;}
+// What the preview is actually showing right now (Sabre may update it without changing srcdoc)
+function livePreviewHtml(){
+  try{
+    var i=getIframe(),d=i&&(i.contentDocument||i.contentWindow.document);
+    if(d&&d.documentElement&&d.body&&d.body.children.length)return '<!DOCTYPE html>'+d.documentElement.outerHTML;
+  }catch(e){}
+  return '';
+}
 function getOriginalSrcdoc(){
+  // A different Share window means a different proposal: forget the old one
+  var modal=_pd.querySelector('.trip-proposal-share-modal');
+  if(modal!==_modalRef){_modalRef=modal;resetProposalMemory();}
   var cur=getSrcdoc();
   if(!cur)return _origSrcdoc;
-  if(!_origSrcdoc||cur!==_lastOut)_origSrcdoc=cur; // Sabre has produced a fresh proposal
+  if(!_origSrcdoc||cur!==_lastOut){_origSrcdoc=cur;return _origSrcdoc;} // Sabre has produced a fresh proposal
+  // srcdoc still holds TIDY's last output. Check the preview hasn't been swapped for another proposal.
+  var live=previewSwapped();
+  if(live)_origSrcdoc=live;
   return _origSrcdoc;
+}
+// If Sabre has put a different proposal into the preview (without changing srcdoc), return its HTML
+function previewSwapped(){
+  var live=livePreviewHtml(),liveId=proposalIdOf(live),ourId=proposalIdOf(_origSrcdoc);
+  return (live&&liveId&&ourId&&liveId!==ourId)?live:'';
 }
 var _collapsed=false;
 var _mode='normal'; // 'normal' or 'package'
@@ -441,7 +466,15 @@ var _tripType='international';
 
 function showPanel(){
   injectStyles();
-  if(_pd.getElementById('ctTidyPanel')){toggleCollapse();return;}
+  var existing=_pd.getElementById('ctTidyPanel');
+  if(existing){
+    var curModal=_pd.querySelector('.trip-proposal-share-modal');
+    var cur=getSrcdoc();
+    var sameProposal=curModal&&curModal===_modalRef&&curModal.contains(existing)&&cur
+      &&(cur===_lastOut?!previewSwapped():cur===_origSrcdoc);
+    if(sameProposal){toggleCollapse();return;}
+    existing.parentNode.removeChild(existing); // left over from an earlier proposal
+  }
   var srcdoc=getOriginalSrcdoc();
   if(!srcdoc){alert('Could not find proposal. Click Share first.');return;}
   var doc=parseSrcdoc(srcdoc);
@@ -1024,7 +1057,15 @@ var _injectQueued=false;
 var _obs=new MutationObserver(function(){
   if(_injectQueued)return;
   _injectQueued=true;
-  setTimeout(function(){_injectQueued=false;injectTidyButton();},300);
+  setTimeout(function(){
+    _injectQueued=false;
+    if(!_pd.querySelector('.trip-proposal-share-modal')){
+      var stale=_pd.getElementById('ctTidyPanel');
+      if(stale&&stale.parentNode)stale.parentNode.removeChild(stale);
+      resetProposalMemory();_modalRef=null;
+    }
+    injectTidyButton();
+  },300);
 });
 _pd.__mtgTidyShow=showPanel;
 if(_pd.body)_obs.observe(_pd.body,{childList:true,subtree:true});
